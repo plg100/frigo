@@ -4,7 +4,7 @@ if ('serviceWorker' in navigator) {
 }
 
 let supabaseClient = null;
-let sortAscending = false; // false = decrescente (data più lontana in alto), true = crescente
+let currentSort = 'expiry_asc'; // Default: crescente per scadenza (giorni più bassi in alto)
 let wakeLock = null;
 let currentItemsMap = {};
 let activeTakeItem = null;
@@ -181,7 +181,6 @@ async function confirmPartialTake() {
   const remaining = parsed.value - taken;
 
   if (remaining <= 0) {
-    // Se si preleva tutta la quantità o più, chiede conferma esplicita Sì / No
     showFullTakeConfirm('stai esaurendo tutto il prodotto proseguo');
     return;
   }
@@ -244,6 +243,9 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('cfg-sb-key').value = sbKey;
   document.getElementById('cfg-gemini-key').value = gemKey;
   document.getElementById('cfg-ai-limit').value = aiLimit;
+
+  const sortSelect = document.getElementById('sort-select');
+  if (sortSelect) sortSelect.value = currentSort;
 
   if (!sbUrl || !sbKey) {
     document.getElementById('settings-panel').classList.remove('hidden');
@@ -427,10 +429,24 @@ async function addManualItem(e) {
 }
 
 // Caricamento e Ordinamento Prodotti
-function toggleSortOrder() {
-  sortAscending = !sortAscending;
-  document.getElementById('sort-btn').textContent = sortAscending ? "Ordine: Crescente ↑" : "Ordine: Decrescente ↓";
+function changeSortOrder(value) {
+  currentSort = value;
   loadItems();
+}
+
+function sortItemsData(items) {
+  const arr = [...items];
+  switch (currentSort) {
+    case 'expiry_desc':
+      return arr.sort((a, b) => String(b.expiry_date || '').localeCompare(String(a.expiry_date || '')));
+    case 'name_asc':
+      return arr.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'it', { sensitivity: 'base' }));
+    case 'name_desc':
+      return arr.sort((a, b) => String(b.name || '').localeCompare(String(a.name || ''), 'it', { sensitivity: 'base' }));
+    case 'expiry_asc':
+    default:
+      return arr.sort((a, b) => String(a.expiry_date || '').localeCompare(String(b.expiry_date || '')));
+  }
 }
 
 async function loadItems() {
@@ -438,23 +454,23 @@ async function loadItems() {
 
   const { data, error } = await supabaseClient
     .from('freezer_items')
-    .select('*')
-    .order('expiry_date', { ascending: sortAscending });
+    .select('*');
 
   if (error) {
     console.error(error);
     return;
   }
 
+  const sortedData = sortItemsData(data || []);
   currentItemsMap = {};
-  document.getElementById('items-count').textContent = `${data.length} prodotti nel freezer`;
+  document.getElementById('items-count').textContent = `${sortedData.length} prodotti nel freezer`;
   const list = document.getElementById('items-list');
   list.innerHTML = '';
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  data.forEach(item => {
+  sortedData.forEach(item => {
     currentItemsMap[item.id] = item;
 
     const expDate = new Date(item.expiry_date + 'T00:00:00');

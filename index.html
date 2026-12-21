@@ -24,6 +24,7 @@
     .btn-icon { background: var(--card); color: var(--text); padding: 8px 12px; }
     .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
     input, select { width: 100%; padding: 10px; margin: 6px 0 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; font-size: 1rem; }
+    .sort-select { width: auto; margin: 0; padding: 7px 10px; font-size: 0.82rem; border-radius: 8px; }
     label { font-size: 0.85rem; color: var(--muted); }
     .status-bar { font-size: 0.8rem; color: var(--muted); text-align: center; margin-bottom: 8px; }
     .item { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid var(--accent); gap: 8px; }
@@ -35,7 +36,7 @@
     .btn-take { background: #f59e0b; color: #0f172a; font-size: 1rem; padding: 6px 10px; border-radius: 8px; }
     .btn-del { background: transparent; color: #ef4444; font-size: 1.15rem; padding: 6px; }
     .hidden { display: none; }
-    .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
     .wake-badge { font-size: 0.72rem; color: #4ade80; margin-left: 8px; }
 
     /* Modal Prelievo */
@@ -146,7 +147,12 @@
   <!-- LISTA PRODOTTI -->
   <div class="list-header">
     <span id="items-count" style="color:var(--muted); font-size:0.9rem;">Caricamento...</span>
-    <button class="btn-icon" style="font-size:0.8rem;" onclick="toggleSortOrder()" id="sort-btn">Ordine: Decrescente ↓</button>
+    <select id="sort-select" class="sort-select" onchange="changeSortOrder(this.value)" aria-label="Ordine prodotti">
+      <option value="expiry_asc" selected>Scadenza: Crescente ↑</option>
+      <option value="expiry_desc">Scadenza: Decrescente ↓</option>
+      <option value="name_asc">Alfabetico: A → Z</option>
+      <option value="name_desc">Alfabetico: Z → A</option>
+    </select>
   </div>
   <div id="items-list"></div>
 
@@ -179,6 +185,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
