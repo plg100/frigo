@@ -101,6 +101,7 @@ function startVoiceInput() {
   recognition.interimResults = false;
 
   const feedback = document.getElementById('voice-feedback');
+  feedback.style.color = '#38bdf8';
   feedback.textContent = "In ascolto... parla ora.";
 
   recognition.onresult = async (event) => {
@@ -109,8 +110,9 @@ function startVoiceInput() {
     await parseWithGemini(transcript);
   };
 
-  recognition.onerror = () => {
-    feedback.textContent = "Errore durante l'ascolto. Riprova.";
+  recognition.onerror = (event) => {
+    feedback.style.color = '#f87171';
+    feedback.textContent = `Errore microfono: ${event.error}`;
   };
 
   recognition.start();
@@ -118,7 +120,7 @@ function startVoiceInput() {
 
 // Chiamata a Gemini API per estrarre i dati e calcolare la scadenza
 async function parseWithGemini(text) {
-  const gemKey = localStorage.getItem('gemini_key');
+  const gemKey = (localStorage.getItem('gemini_key') || '').trim();
   const today = new Date().toISOString().split('T')[0];
   const feedback = document.getElementById('voice-feedback');
 
@@ -129,7 +131,7 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
 [{"name": "Nome prodotto", "quantity": "Quantità", "category": "categoria", "expiry_date": "YYYY-MM-DD"}]`;
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${gemKey}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(gemKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -139,22 +141,34 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
     });
 
     const data = await response.json();
+
+    // Controllo esplicito se Google ha restituito un errore
+    if (!response.ok || data.error) {
+      const msg = data.error ? `${data.error.status || ''} - ${data.error.message}` : `HTTP ${response.status}`;
+      throw new Error(`Errore Gemini: ${msg}`);
+    }
+
     incrementUsage();
 
-    const jsonText = data.candidates[0].content.parts[0].text;
-    const items = JSON.parse(jsonText);
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    // Rimuove eventuali ```json ... ``` se presenti
+    const cleanJson = rawText.replace(/```json|```/g, '').trim();
+    const items = JSON.parse(cleanJson);
 
-    if (items.length > 0 && supabaseClient) {
+    if (Array.isArray(items) && items.length > 0 && supabaseClient) {
       const { error } = await supabaseClient.from('freezer_items').insert(items);
-      if (error) throw error;
+      if (error) throw new Error(`Errore Supabase: ${error.message}`);
+      feedback.style.color = '#4ade80';
       feedback.textContent = `Aggiunti ${items.length} prodotti!`;
       loadItems();
     } else {
+      feedback.style.color = '#fbbf24';
       feedback.textContent = "Nessun prodotto riconosciuto nella frase.";
     }
   } catch (err) {
     console.error(err);
-    feedback.textContent = "Errore durante l'elaborazione AI. Usa l'inserimento manuale.";
+    feedback.style.color = '#f87171';
+    feedback.textContent = `Dettaglio errore: ${err.message}`;
   }
 }
 
