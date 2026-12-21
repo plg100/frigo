@@ -5,9 +5,89 @@ if ('serviceWorker' in navigator) {
 
 let supabaseClient = null;
 let sortAscending = false; // false = decrescente (data più lontana in alto), true = crescente
+let wakeLock = null;
+
+// Durata in mesi per il calcolo automatico della scadenza manuale
+const CATEGORY_MONTHS = {
+  carne_macinata: 3,
+  carne_bianca: 6,
+  carne_rossa: 10,
+  pesce_magro: 6,
+  pesce_grasso: 3,
+  verdura: 10,
+  pane: 3,
+  piatto_pronto: 3,
+  formaggi: 2,
+  altro: 6
+};
+
+// Mantiene lo schermo sempre acceso (Screen Wake Lock API)
+async function requestWakeLock() {
+  const statusEl = document.getElementById('wake-status');
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    if (statusEl) statusEl.textContent = '• Schermo attivo';
+    wakeLock.addEventListener('release', () => {
+      if (statusEl) statusEl.textContent = '';
+    });
+  } catch (err) {
+    console.warn('Wake Lock non disponibile:', err.message);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    requestWakeLock();
+  }
+});
+
+// Calcolo automatico della data di scadenza nel form manuale
+function updateAutoExpiry() {
+  const addedInput = document.getElementById('item-added');
+  const categoryInput = document.getElementById('item-category');
+  const expiryInput = document.getElementById('item-expiry');
+  if (!addedInput || !categoryInput || !expiryInput) return;
+
+  if (!addedInput.value) {
+    addedInput.value = new Date().toISOString().split('T')[0];
+  }
+
+  const monthsToAdd = CATEGORY_MONTHS[categoryInput.value] || 6;
+  const parts = addedInput.value.split('-').map(Number);
+  const year = parts[0];
+  const month = parts[1] - 1; // 0-11
+  const day = parts[2];
+
+  // Calcolo sicuro che evita slittamenti sui mesi da 28/30 giorni
+  const target = new Date(year, month + monthsToAdd, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(day, maxDay));
+
+  const yyyy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  expiryInput.value = `${yyyy}-${mm}-${dd}`;
+}
 
 // Inizializzazione
 window.addEventListener('DOMContentLoaded', () => {
+  const todayStr = new Date().toISOString().split('T')[0];
+  const addedInput = document.getElementById('item-added');
+  const categoryInput = document.getElementById('item-category');
+
+  if (addedInput) {
+    addedInput.value = todayStr;
+    addedInput.addEventListener('change', updateAutoExpiry);
+    addedInput.addEventListener('input', updateAutoExpiry);
+  }
+  if (categoryInput) {
+    categoryInput.addEventListener('change', updateAutoExpiry);
+  }
+
+  updateAutoExpiry();
+  requestWakeLock();
+
   const sbUrl = localStorage.getItem('sb_url') || '';
   const sbKey = localStorage.getItem('sb_key') || '';
   const gemKey = localStorage.getItem('gemini_key') || '';
@@ -177,16 +257,20 @@ async function addManualItem(e) {
 
   const name = document.getElementById('item-name').value.trim();
   const quantity = document.getElementById('item-qty').value.trim();
+  const category = document.getElementById('item-category').value;
+  const added_date = document.getElementById('item-added').value;
   const expiry_date = document.getElementById('item-expiry').value;
 
   const { error } = await supabaseClient
     .from('freezer_items')
-    .insert([{ name, quantity, category: 'manuale', expiry_date }]);
+    .insert([{ name, quantity, category, added_date, expiry_date }]);
 
   if (error) {
     alert("Errore salvataggio: " + error.message);
   } else {
     document.getElementById('manual-form').reset();
+    document.getElementById('item-added').value = new Date().toISOString().split('T')[0];
+    updateAutoExpiry();
     loadItems();
   }
 }
