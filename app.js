@@ -6,6 +6,8 @@ if ('serviceWorker' in navigator) {
 let supabaseClient = null;
 let sortAscending = false; // false = decrescente (data più lontana in alto), true = crescente
 let wakeLock = null;
+let currentItemsMap = {};
+let activeTakeItem = null;
 
 // Durata in mesi per il calcolo automatico della scadenza manuale
 const CATEGORY_MONTHS = {
@@ -76,6 +78,119 @@ function updateAutoExpiry() {
   const mm = String(target.getMonth() + 1).padStart(2, '0');
   const dd = String(target.getDate()).padStart(2, '0');
   expiryInput.value = `${yyyy}-${mm}-${dd}`;
+}
+
+// Estrae valore numerico e unità dalla stringa quantità (es. "500g" -> {value: 500, unit: "g"})
+function parseQuantity(qtyStr) {
+  const match = String(qtyStr || '').trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if (!match) return null;
+  const value = parseFloat(match[1].replace(',', '.'));
+  if (isNaN(value) || value <= 0) return null;
+  const unit = match[2].trim();
+  return { value, unit };
+}
+
+function formatNumber(num) {
+  return Number(num.toFixed(2)).toString().replace('.', ',');
+}
+
+// Gestione Modal Prelievo
+function openTakeModal(id) {
+  const item = currentItemsMap[id];
+  if (!item) return;
+  activeTakeItem = item;
+
+  const parsed = parseQuantity(item.quantity);
+  const titleEl = document.getElementById('take-modal-title');
+  const subEl = document.getElementById('take-modal-sub');
+  const partialArea = document.getElementById('take-partial-area');
+  const partialBtn = document.getElementById('take-partial-btn');
+  const qtyLabel = document.getElementById('take-qty-label');
+  const qtyInput = document.getElementById('take-qty-input');
+  const errEl = document.getElementById('take-error');
+
+  titleEl.textContent = `Preleva: ${item.name}`;
+  errEl.textContent = '';
+
+  if (parsed) {
+    subEl.textContent = `Disponibile: ${item.quantity}. Vuoi prelevare tutto o solo una parte?`;
+    qtyLabel.textContent = parsed.unit
+      ? `Quantità da prelevare (${parsed.unit})`
+      : 'Quantità da prelevare';
+    qtyInput.value = '';
+    qtyInput.max = parsed.value;
+    qtyInput.placeholder = `es. ${parsed.value > 1 ? 1 : parsed.value}`;
+    partialArea.classList.remove('hidden');
+    partialBtn.classList.remove('hidden');
+  } else {
+    subEl.textContent = `Disponibile: "${item.quantity}". Vuoi prelevare tutto il prodotto e rimuovere la riga?`;
+    partialArea.classList.add('hidden');
+    partialBtn.classList.add('hidden');
+  }
+
+  document.getElementById('take-modal').classList.remove('hidden');
+  if (parsed) {
+    setTimeout(() => qtyInput.focus(), 50);
+  }
+}
+
+function closeTakeModal() {
+  activeTakeItem = null;
+  document.getElementById('take-modal').classList.add('hidden');
+}
+
+async function confirmPartialTake() {
+  if (!activeTakeItem || !supabaseClient) return;
+  const parsed = parseQuantity(activeTakeItem.quantity);
+  const qtyInput = document.getElementById('take-qty-input');
+  const errEl = document.getElementById('take-error');
+
+  if (!parsed) return;
+
+  const taken = parseFloat(String(qtyInput.value).replace(',', '.'));
+  if (isNaN(taken) || taken <= 0) {
+    errEl.textContent = 'Inserisci una quantità valida maggiore di zero.';
+    return;
+  }
+
+  const remaining = parsed.value - taken;
+
+  if (remaining <= 0) {
+    const { error } = await supabaseClient.from('freezer_items').delete().eq('id', activeTakeItem.id);
+    if (error) {
+      errEl.textContent = `Errore eliminazione: ${error.message}`;
+      return;
+    }
+  } else {
+    const newQtyStr = parsed.unit
+      ? `${formatNumber(remaining)}${parsed.unit.length <= 2 ? '' : ' '}${parsed.unit}`
+      : formatNumber(remaining);
+
+    const { error } = await supabaseClient
+      .from('freezer_items')
+      .update({ quantity: newQtyStr })
+      .eq('id', activeTakeItem.id);
+
+    if (error) {
+      errEl.textContent = `Errore aggiornamento: ${error.message}`;
+      return;
+    }
+  }
+
+  closeTakeModal();
+  loadItems();
+}
+
+async function confirmFullTake() {
+  if (!activeTakeItem || !supabaseClient) return;
+  const errEl = document.getElementById('take-error');
+  const { error } = await supabaseClient.from('freezer_items').delete().eq('id', activeTakeItem.id);
+  if (error) {
+    errEl.textContent = `Errore eliminazione: ${error.message}`;
+    return;
+  }
+  closeTakeModal();
+  loadItems();
 }
 
 // Inizializzazione
@@ -280,7 +395,6 @@ async function addManualItem(e) {
     document.getElementById('item-added').value = new Date().toISOString().split('T')[0];
     updateAutoExpiry();
     loadItems();
-    // Chiude automaticamente la sezione dopo il salvataggio manuale
     const section = document.getElementById('add-section');
     const btn = document.getElementById('toggle-add-btn');
     section.classList.add('hidden');
@@ -308,6 +422,7 @@ async function loadItems() {
     return;
   }
 
+  currentItemsMap = {};
   document.getElementById('items-count').textContent = `${data.length} prodotti nel freezer`;
   const list = document.getElementById('items-list');
   list.innerHTML = '';
@@ -316,6 +431,8 @@ async function loadItems() {
   today.setHours(0, 0, 0, 0);
 
   data.forEach(item => {
+    currentItemsMap[item.id] = item;
+
     const expDate = new Date(item.expiry_date + 'T00:00:00');
     const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
     const isExpiringSoon = diffDays < 10;
@@ -333,7 +450,10 @@ async function loadItems() {
         <h3>${item.name}</h3>
         <div class="item-meta">${item.quantity} • Scad: ${formattedDate} (${statusText})</div>
       </div>
-      <button class="btn-del" onclick="deleteItem('${item.id}')" title="Rimuovi">🗑️</button>
+      <div class="item-actions">
+        <button class="btn-take" onclick="openTakeModal('${item.id}')" title="Preleva">📤</button>
+        <button class="btn-del" onclick="deleteItem('${item.id}')" title="Rimuovi">🗑️</button>
+      </div>
     `;
     list.appendChild(div);
   });

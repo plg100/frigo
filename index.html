@@ -26,14 +26,35 @@
     input, select { width: 100%; padding: 10px; margin: 6px 0 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; font-size: 1rem; }
     label { font-size: 0.85rem; color: var(--muted); }
     .status-bar { font-size: 0.8rem; color: var(--muted); text-align: center; margin-bottom: 8px; }
-    .item { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid var(--accent); }
+    .item { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid var(--accent); gap: 8px; }
     .item.expiring-soon { background: var(--danger-bg); border-left-color: var(--danger-border); color: var(--danger-text); }
-    .item-info h3 { margin: 0 0 4px 0; font-size: 1.05rem; }
+    .item-info { flex: 1; min-width: 0; }
+    .item-info h3 { margin: 0 0 4px 0; font-size: 1.05rem; word-break: break-word; }
     .item-meta { font-size: 0.85rem; opacity: 0.85; }
-    .btn-del { background: transparent; color: #ef4444; font-size: 1.2rem; padding: 6px; }
+    .item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn-take { background: #f59e0b; color: #0f172a; font-size: 1rem; padding: 6px 10px; border-radius: 8px; }
+    .btn-del { background: transparent; color: #ef4444; font-size: 1.15rem; padding: 6px; }
     .hidden { display: none; }
     .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .wake-badge { font-size: 0.72rem; color: #4ade80; margin-left: 8px; }
+
+    /* Modal Prelievo */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px; z-index: 1000;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal-box {
+      background: var(--card); border: 1px solid #334155; border-radius: 14px;
+      padding: 20px; width: 100%; max-width: 380px;
+    }
+    .modal-box h3 { margin: 0 0 6px 0; font-size: 1.15rem; }
+    .modal-sub { font-size: 0.88rem; color: var(--muted); margin: 0 0 14px 0; }
+    .modal-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .btn-warning { background: #f59e0b; color: #0f172a; width: 100%; }
+    .btn-danger { background: #ef4444; color: white; width: 100%; }
+    .btn-cancel { background: #334155; color: white; width: 100%; }
   </style>
 </head>
 <body>
@@ -122,6 +143,26 @@
   </div>
   <div id="items-list"></div>
 
-  <script src="app.js?v=4"></script>
+  <!-- MODAL PRELIEVO PRODOTTO -->
+  <div id="take-modal" class="modal-overlay hidden" onclick="if (event.target === this) closeTakeModal()">
+    <div class="modal-box">
+      <h3 id="take-modal-title">Preleva prodotto</h3>
+      <p id="take-modal-sub" class="modal-sub">Vuoi prelevare tutto il prodotto o solo una parte?</p>
+
+      <div id="take-partial-area">
+        <label id="take-qty-label">Quantità da prelevare</label>
+        <input type="number" id="take-qty-input" step="any" min="0" placeholder="es. 200">
+        <div id="take-error" style="color:#f87171; font-size:0.82rem; margin-top:-6px; margin-bottom:8px;"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="take-partial-btn" class="btn-warning" onclick="confirmPartialTake()">➖ Preleva quantità inserita</button>
+        <button class="btn-danger" onclick="confirmFullTake()">🗑️ Preleva tutto (elimina riga)</button>
+        <button class="btn-cancel" onclick="closeTakeModal()">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=6"></script>
 </body>
 </html>
