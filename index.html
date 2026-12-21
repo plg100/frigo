@@ -32,12 +32,15 @@
     .btn-del { background: transparent; color: #ef4444; font-size: 1.2rem; padding: 6px; }
     .hidden { display: none; }
     .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .wake-badge { font-size: 0.72rem; color: #4ade80; margin-left: 8px; }
   </style>
 </head>
 <body>
 
   <header>
-    <h1>❄️ Il mio Freezer</h1>
+    <div>
+      <h1>❄️ Il mio Freezer <span id="wake-status" class="wake-badge"></span></h1>
+    </div>
     <button class="btn-icon" onclick="toggleSettings()">⚙️</button>
   </header>
 
@@ -70,16 +73,35 @@
     <form id="manual-form" onsubmit="addManualItem(event)">
       <label>Prodotto</label>
       <input type="text" id="item-name" required placeholder="es. Petto di pollo">
+
+      <label>Categoria (calcola la scadenza in automatico)</label>
+      <select id="item-category" onchange="updateAutoExpiry()">
+        <option value="carne_macinata">Carne macinata / Salsicce (3 mesi)</option>
+        <option value="carne_bianca" selected>Carne bianca / Pollo / Maiale (6 mesi)</option>
+        <option value="carne_rossa">Carne rossa / Manzo (10 mesi)</option>
+        <option value="pesce_magro">Pesce magro (6 mesi)</option>
+        <option value="pesce_grasso">Pesce grasso (3 mesi)</option>
+        <option value="verdura">Verdura / Frutta (10 mesi)</option>
+        <option value="pane">Pane / Prodotti da forno (3 mesi)</option>
+        <option value="piatto_pronto">Piatti pronti / Sughi / Ragù (3 mesi)</option>
+        <option value="formaggi">Formaggi / Latticini (2 mesi)</option>
+        <option value="altro">Altro (6 mesi)</option>
+      </select>
+
       <div style="display:flex; gap:10px;">
         <div style="flex:1;">
           <label>Quantità</label>
           <input type="text" id="item-qty" required placeholder="es. 500g o 2 pz">
         </div>
         <div style="flex:1;">
-          <label>Data di scadenza</label>
-          <input type="date" id="item-expiry" required>
+          <label>Data di inserimento</label>
+          <input type="date" id="item-added" required onchange="updateAutoExpiry()">
         </div>
       </div>
+
+      <label>Data di scadenza (calcolata, modificabile)</label>
+      <input type="date" id="item-expiry" required>
+
       <button type="submit" class="btn-primary">➕ Aggiungi al Freezer</button>
     </form>
   </div>
