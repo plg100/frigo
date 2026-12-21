@@ -131,7 +131,7 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
 [{"name": "Nome prodotto", "quantity": "Quantità", "category": "categoria", "expiry_date": "YYYY-MM-DD"}]`;
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(gemKey)}`, {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(gemKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -142,7 +142,6 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
 
     const data = await response.json();
 
-    // Controllo esplicito se Google ha restituito un errore
     if (!response.ok || data.error) {
       const msg = data.error ? `${data.error.status || ''} - ${data.error.message}` : `HTTP ${response.status}`;
       throw new Error(`Errore Gemini: ${msg}`);
@@ -151,7 +150,6 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
     incrementUsage();
 
     const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    // Rimuove eventuali ```json ... ``` se presenti
     const cleanJson = rawText.replace(/```json|```/g, '').trim();
     const items = JSON.parse(cleanJson);
 
