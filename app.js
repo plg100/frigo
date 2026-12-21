@@ -108,18 +108,22 @@ function openTakeModal(id) {
   const qtyLabel = document.getElementById('take-qty-label');
   const qtyInput = document.getElementById('take-qty-input');
   const errEl = document.getElementById('take-error');
+  const confirmArea = document.getElementById('take-confirm-area');
+  const mainActions = document.getElementById('take-main-actions');
 
   titleEl.textContent = `Preleva: ${item.name}`;
   errEl.textContent = '';
+  confirmArea.classList.add('hidden');
+  mainActions.classList.remove('hidden');
 
   if (parsed) {
     subEl.textContent = `Disponibile: ${item.quantity}. Vuoi prelevare tutto o solo una parte?`;
     qtyLabel.textContent = parsed.unit
-      ? `Quantità da prelevare (${parsed.unit})`
-      : 'Quantità da prelevare';
-    qtyInput.value = '';
+      ? `Quantità da prelevare (disponibile: ${item.quantity})`
+      : `Quantità da prelevare (disponibile: ${item.quantity})`;
+    qtyInput.value = String(parsed.value);
     qtyInput.max = parsed.value;
-    qtyInput.placeholder = `es. ${parsed.value > 1 ? 1 : parsed.value}`;
+    qtyInput.placeholder = String(parsed.value);
     partialArea.classList.remove('hidden');
     partialBtn.classList.remove('hidden');
   } else {
@@ -130,13 +134,34 @@ function openTakeModal(id) {
 
   document.getElementById('take-modal').classList.remove('hidden');
   if (parsed) {
-    setTimeout(() => qtyInput.focus(), 50);
+    setTimeout(() => {
+      qtyInput.focus();
+      qtyInput.select();
+    }, 50);
   }
 }
 
 function closeTakeModal() {
   activeTakeItem = null;
+  document.getElementById('take-confirm-area').classList.add('hidden');
+  document.getElementById('take-main-actions').classList.remove('hidden');
   document.getElementById('take-modal').classList.add('hidden');
+}
+
+function showFullTakeConfirm(message) {
+  document.getElementById('take-confirm-text').textContent = message;
+  document.getElementById('take-confirm-area').classList.remove('hidden');
+  document.getElementById('take-main-actions').classList.add('hidden');
+}
+
+function cancelConfirmFullTake() {
+  document.getElementById('take-confirm-area').classList.add('hidden');
+  document.getElementById('take-main-actions').classList.remove('hidden');
+}
+
+function requestFullTakeConfirm() {
+  if (!activeTakeItem) return;
+  showFullTakeConfirm('stai eliminando tutto il prodotto proseguo');
 }
 
 async function confirmPartialTake() {
@@ -156,37 +181,36 @@ async function confirmPartialTake() {
   const remaining = parsed.value - taken;
 
   if (remaining <= 0) {
-    const { error } = await supabaseClient.from('freezer_items').delete().eq('id', activeTakeItem.id);
-    if (error) {
-      errEl.textContent = `Errore eliminazione: ${error.message}`;
-      return;
-    }
-  } else {
-    const newQtyStr = parsed.unit
-      ? `${formatNumber(remaining)}${parsed.unit.length <= 2 ? '' : ' '}${parsed.unit}`
-      : formatNumber(remaining);
+    // Se si preleva tutta la quantità o più, chiede conferma esplicita Sì / No
+    showFullTakeConfirm('stai esaurendo tutto il prodotto proseguo');
+    return;
+  }
 
-    const { error } = await supabaseClient
-      .from('freezer_items')
-      .update({ quantity: newQtyStr })
-      .eq('id', activeTakeItem.id);
+  const newQtyStr = parsed.unit
+    ? `${formatNumber(remaining)}${parsed.unit.length <= 2 ? '' : ' '}${parsed.unit}`
+    : formatNumber(remaining);
 
-    if (error) {
-      errEl.textContent = `Errore aggiornamento: ${error.message}`;
-      return;
-    }
+  const { error } = await supabaseClient
+    .from('freezer_items')
+    .update({ quantity: newQtyStr })
+    .eq('id', activeTakeItem.id);
+
+  if (error) {
+    errEl.textContent = `Errore aggiornamento: ${error.message}`;
+    return;
   }
 
   closeTakeModal();
   loadItems();
 }
 
-async function confirmFullTake() {
+async function executeConfirmedFullTake() {
   if (!activeTakeItem || !supabaseClient) return;
   const errEl = document.getElementById('take-error');
   const { error } = await supabaseClient.from('freezer_items').delete().eq('id', activeTakeItem.id);
   if (error) {
     errEl.textContent = `Errore eliminazione: ${error.message}`;
+    cancelConfirmFullTake();
     return;
   }
   closeTakeModal();
