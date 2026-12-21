@@ -42,6 +42,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Mostra / nasconde la sezione di inserimento dati
+function toggleAddSection() {
+  const section = document.getElementById('add-section');
+  const btn = document.getElementById('toggle-add-btn');
+  const isHidden = section.classList.toggle('hidden');
+  btn.textContent = isHidden ? '➕ Aggiungi prodotto' : '✖ Chiudi inserimento';
+}
+
 // Calcolo automatico della data di scadenza nel form manuale
 function updateAutoExpiry() {
   const addedInput = document.getElementById('item-added');
@@ -272,6 +280,11 @@ async function addManualItem(e) {
     document.getElementById('item-added').value = new Date().toISOString().split('T')[0];
     updateAutoExpiry();
     loadItems();
+    // Chiude automaticamente la sezione dopo il salvataggio manuale
+    const section = document.getElementById('add-section');
+    const btn = document.getElementById('toggle-add-btn');
+    section.classList.add('hidden');
+    btn.textContent = '➕ Aggiungi prodotto';
   }
 }
 

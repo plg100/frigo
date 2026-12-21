@@ -18,6 +18,7 @@
     h1 { font-size: 1.4rem; margin: 0; }
     button { cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 600; transition: 0.2s; }
     .btn-primary { background: var(--accent); color: white; width: 100%; }
+    .btn-toggle-add { background: #10b981; color: white; width: 100%; font-size: 1rem; padding: 14px; margin-bottom: 16px; }
     .btn-voice { background: #10b981; color: white; width: 100%; font-size: 1rem; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
     .btn-voice:disabled { background: #475569; cursor: not-allowed; }
     .btn-icon { background: var(--card); color: var(--text); padding: 8px 12px; }
@@ -58,52 +59,60 @@
     <button class="btn-primary" onclick="saveSettings()">Salva e Connetti</button>
   </div>
 
-  <!-- SEZIONE VOCALE AI -->
-  <div class="card">
-    <div id="ai-status" class="status-bar"></div>
-    <button id="btn-voice" class="btn-voice" onclick="startVoiceInput()">
-      🎤 Aggiungi con nota vocale
-    </button>
-    <div id="voice-feedback" style="font-size:0.85rem; color:#38bdf8; text-align:center;"></div>
-  </div>
+  <!-- BOTTONE PER APRIRE/CHIUDERE LA SEZIONE INSERIMENTO -->
+  <button id="toggle-add-btn" class="btn-toggle-add" onclick="toggleAddSection()">
+    ➕ Aggiungi prodotto
+  </button>
 
-  <!-- INSERIMENTO MANUALE -->
-  <div class="card">
-    <h3 style="margin-top:0; font-size:1rem;">Inserimento Manuale</h3>
-    <form id="manual-form" onsubmit="addManualItem(event)">
-      <label>Prodotto</label>
-      <input type="text" id="item-name" required placeholder="es. Petto di pollo">
+  <!-- SEZIONE INSERIMENTO DATI (nascosta all'avvio) -->
+  <div id="add-section" class="hidden">
+    <!-- SEZIONE VOCALE AI -->
+    <div class="card">
+      <div id="ai-status" class="status-bar"></div>
+      <button id="btn-voice" class="btn-voice" onclick="startVoiceInput()">
+        🎤 Aggiungi con nota vocale
+      </button>
+      <div id="voice-feedback" style="font-size:0.85rem; color:#38bdf8; text-align:center;"></div>
+    </div>
 
-      <label>Categoria (calcola la scadenza in automatico)</label>
-      <select id="item-category" onchange="updateAutoExpiry()">
-        <option value="carne_macinata">Carne macinata / Salsicce (3 mesi)</option>
-        <option value="carne_bianca" selected>Carne bianca / Pollo / Maiale (6 mesi)</option>
-        <option value="carne_rossa">Carne rossa / Manzo (10 mesi)</option>
-        <option value="pesce_magro">Pesce magro (6 mesi)</option>
-        <option value="pesce_grasso">Pesce grasso (3 mesi)</option>
-        <option value="verdura">Verdura / Frutta (10 mesi)</option>
-        <option value="pane">Pane / Prodotti da forno (3 mesi)</option>
-        <option value="piatto_pronto">Piatti pronti / Sughi / Ragù (3 mesi)</option>
-        <option value="formaggi">Formaggi / Latticini (2 mesi)</option>
-        <option value="altro">Altro (6 mesi)</option>
-      </select>
+    <!-- INSERIMENTO MANUALE -->
+    <div class="card">
+      <h3 style="margin-top:0; font-size:1rem;">Inserimento Manuale</h3>
+      <form id="manual-form" onsubmit="addManualItem(event)">
+        <label>Prodotto</label>
+        <input type="text" id="item-name" required placeholder="es. Petto di pollo">
 
-      <div style="display:flex; gap:10px;">
-        <div style="flex:1;">
-          <label>Quantità</label>
-          <input type="text" id="item-qty" required placeholder="es. 500g o 2 pz">
+        <label>Categoria (calcola la scadenza in automatico)</label>
+        <select id="item-category" onchange="updateAutoExpiry()">
+          <option value="carne_macinata">Carne macinata / Salsicce (3 mesi)</option>
+          <option value="carne_bianca" selected>Carne bianca / Pollo / Maiale (6 mesi)</option>
+          <option value="carne_rossa">Carne rossa / Manzo (10 mesi)</option>
+          <option value="pesce_magro">Pesce magro (6 mesi)</option>
+          <option value="pesce_grasso">Pesce grasso (3 mesi)</option>
+          <option value="verdura">Verdura / Frutta (10 mesi)</option>
+          <option value="pane">Pane / Prodotti da forno (3 mesi)</option>
+          <option value="piatto_pronto">Piatti pronti / Sughi / Ragù (3 mesi)</option>
+          <option value="formaggi">Formaggi / Latticini (2 mesi)</option>
+          <option value="altro">Altro (6 mesi)</option>
+        </select>
+
+        <div style="display:flex; gap:10px;">
+          <div style="flex:1;">
+            <label>Quantità</label>
+            <input type="text" id="item-qty" required placeholder="es. 500g o 2 pz">
+          </div>
+          <div style="flex:1;">
+            <label>Data di inserimento</label>
+            <input type="date" id="item-added" required onchange="updateAutoExpiry()">
+          </div>
         </div>
-        <div style="flex:1;">
-          <label>Data di inserimento</label>
-          <input type="date" id="item-added" required onchange="updateAutoExpiry()">
-        </div>
-      </div>
 
-      <label>Data di scadenza (calcolata, modificabile)</label>
-      <input type="date" id="item-expiry" required>
+        <label>Data di scadenza (calcolata, modificabile)</label>
+        <input type="date" id="item-expiry" required>
 
-      <button type="submit" class="btn-primary">➕ Aggiungi al Freezer</button>
-    </form>
+        <button type="submit" class="btn-primary">➕ Aggiungi al Freezer</button>
+      </form>
+    </div>
   </div>
 
   <!-- LISTA PRODOTTI -->
@@ -113,6 +122,6 @@
   </div>
   <div id="items-list"></div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
