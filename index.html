@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Freezer Tracker</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0284c7">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --accent: #0284c7; --danger-bg: #450a0a; --danger-border: #ef4444; --danger-text: #fca5a5;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 16px; padding-bottom: 80px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px; font-weight: 600; transition: 0.2s; }
+    .btn-primary { background: var(--accent); color: white; width: 100%; }
+    .btn-voice { background: #10b981; color: white; width: 100%; font-size: 1rem; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn-voice:disabled { background: #475569; cursor: not-allowed; }
+    .btn-icon { background: var(--card); color: var(--text); padding: 8px 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    input, select { width: 100%; padding: 10px; margin: 6px 0 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; font-size: 1rem; }
+    label { font-size: 0.85rem; color: var(--muted); }
+    .status-bar { font-size: 0.8rem; color: var(--muted); text-align: center; margin-bottom: 8px; }
+    .item { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid var(--accent); }
+    .item.expiring-soon { background: var(--danger-bg); border-left-color: var(--danger-border); color: var(--danger-text); }
+    .item-info h3 { margin: 0 0 4px 0; font-size: 1.05rem; }
+    .item-meta { font-size: 0.85rem; opacity: 0.85; }
+    .btn-del { background: transparent; color: #ef4444; font-size: 1.2rem; padding: 6px; }
+    .hidden { display: none; }
+    .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>❄️ Il mio Freezer</h1>
+    <button class="btn-icon" onclick="toggleSettings()">⚙️</button>
+  </header>
+
+  <!-- PANNELLO IMPOSTAZIONI (Chiavi locali) -->
+  <div id="settings-panel" class="card hidden">
+    <h3 style="margin-top:0">Configurazione</h3>
+    <label>Supabase Project URL</label>
+    <input type="text" id="cfg-sb-url" placeholder="https://xxxx.supabase.co">
+    <label>Supabase Anon Key</label>
+    <input type="password" id="cfg-sb-key" placeholder="eyJhbG...">
+    <label>Gemini API Key (opzionale per la voce)</label>
+    <input type="password" id="cfg-gemini-key" placeholder="AIza...">
+    <label>Limite giornaliero chiamate AI</label>
+    <input type="number" id="cfg-ai-limit" value="15" min="1">
+    <button class="btn-primary" onclick="saveSettings()">Salva e Connetti</button>
+  </div>
+
+  <!-- SEZIONE VOCALE AI -->
+  <div class="card">
+    <div id="ai-status" class="status-bar"></div>
+    <button id="btn-voice" class="btn-voice" onclick="startVoiceInput()">
+      🎤 Aggiungi con nota vocale
+    </button>
+    <div id="voice-feedback" style="font-size:0.85rem; color:#38bdf8; text-align:center;"></div>
+  </div>
+
+  <!-- INSERIMENTO MANUALE -->
+  <div class="card">
+    <h3 style="margin-top:0; font-size:1rem;">Inserimento Manuale</h3>
+    <form id="manual-form" onsubmit="addManualItem(event)">
+      <label>Prodotto</label>
+      <input type="text" id="item-name" required placeholder="es. Petto di pollo">
+      <div style="display:flex; gap:10px;">
+        <div style="flex:1;">
+          <label>Quantità</label>
+          <input type="text" id="item-qty" required placeholder="es. 500g o 2 pz">
+        </div>
+        <div style="flex:1;">
+          <label>Data di scadenza</label>
+          <input type="date" id="item-expiry" required>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">➕ Aggiungi al Freezer</button>
+    </form>
+  </div>
+
+  <!-- LISTA PRODOTTI -->
+  <div class="list-header">
+    <span id="items-count" style="color:var(--muted); font-size:0.9rem;">Caricamento...</span>
+    <button class="btn-icon" style="font-size:0.8rem;" onclick="toggleSortOrder()" id="sort-btn">Ordine: Decrescente ↓</button>
+  </div>
+  <div id="items-list"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

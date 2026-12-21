@@ -1,0 +1,238 @@
+// Registrazione Service Worker per PWA
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
+
+let supabaseClient = null;
+let sortAscending = false; // false = decrescente (data più lontana in alto), true = crescente
+
+// Inizializzazione
+window.addEventListener('DOMContentLoaded', () => {
+  const sbUrl = localStorage.getItem('sb_url') || '';
+  const sbKey = localStorage.getItem('sb_key') || '';
+  const gemKey = localStorage.getItem('gemini_key') || '';
+  const aiLimit = localStorage.getItem('ai_limit') || '15';
+
+  document.getElementById('cfg-sb-url').value = sbUrl;
+  document.getElementById('cfg-sb-key').value = sbKey;
+  document.getElementById('cfg-gemini-key').value = gemKey;
+  document.getElementById('cfg-ai-limit').value = aiLimit;
+
+  if (!sbUrl || !sbKey) {
+    document.getElementById('settings-panel').classList.remove('hidden');
+  } else {
+    initSupabase(sbUrl, sbKey);
+  }
+  updateAiStatusUI();
+});
+
+function toggleSettings() {
+  document.getElementById('settings-panel').classList.toggle('hidden');
+}
+
+function saveSettings() {
+  const sbUrl = document.getElementById('cfg-sb-url').value.trim();
+  const sbKey = document.getElementById('cfg-sb-key').value.trim();
+  const gemKey = document.getElementById('cfg-gemini-key').value.trim();
+  const aiLimit = document.getElementById('cfg-ai-limit').value.trim();
+
+  localStorage.setItem('sb_url', sbUrl);
+  localStorage.setItem('sb_key', sbKey);
+  localStorage.setItem('gemini_key', gemKey);
+  localStorage.setItem('ai_limit', aiLimit);
+
+  document.getElementById('settings-panel').classList.add('hidden');
+  initSupabase(sbUrl, sbKey);
+  updateAiStatusUI();
+}
+
+function initSupabase(url, key) {
+  supabaseClient = supabase.createClient(url, key);
+  loadItems();
+}
+
+// Gestione Limite Giornaliero AI
+function getDailyUsage() {
+  const today = new Date().toISOString().split('T')[0];
+  const savedDate = localStorage.getItem('ai_usage_date');
+  if (savedDate !== today) {
+    localStorage.setItem('ai_usage_date', today);
+    localStorage.setItem('ai_usage_count', '0');
+    return 0;
+  }
+  return parseInt(localStorage.getItem('ai_usage_count') || '0', 10);
+}
+
+function incrementUsage() {
+  const count = getDailyUsage() + 1;
+  localStorage.setItem('ai_usage_count', count.toString());
+  updateAiStatusUI();
+}
+
+function updateAiStatusUI() {
+  const gemKey = localStorage.getItem('gemini_key');
+  const limit = parseInt(localStorage.getItem('ai_limit') || '15', 10);
+  const used = getDailyUsage();
+  const btn = document.getElementById('btn-voice');
+  const status = document.getElementById('ai-status');
+
+  if (!gemKey) {
+    btn.disabled = true;
+    status.textContent = "Inserisci la Gemini API Key nelle impostazioni (⚙️) per usare la voce.";
+  } else if (used >= limit) {
+    btn.disabled = true;
+    status.textContent = `Limite giornaliero AI raggiunto (${used}/${limit}). Usa l'inserimento manuale.`;
+  } else {
+    btn.disabled = false;
+    status.textContent = `Chiamate vocali AI usate oggi: ${used} / ${limit}`;
+  }
+}
+
+// Riconoscimento Vocale (Web Speech API)
+function startVoiceInput() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert("Il tuo browser non supporta la dettatura vocale.");
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'it-IT';
+  recognition.interimResults = false;
+
+  const feedback = document.getElementById('voice-feedback');
+  feedback.textContent = "In ascolto... parla ora.";
+
+  recognition.onresult = async (event) => {
+    const transcript = event.results[0][0].transcript;
+    feedback.textContent = `Hai detto: "${transcript}". Analisi in corso...`;
+    await parseWithGemini(transcript);
+  };
+
+  recognition.onerror = () => {
+    feedback.textContent = "Errore durante l'ascolto. Riprova.";
+  };
+
+  recognition.start();
+}
+
+// Chiamata a Gemini API per estrarre i dati e calcolare la scadenza
+async function parseWithGemini(text) {
+  const gemKey = localStorage.getItem('gemini_key');
+  const today = new Date().toISOString().split('T')[0];
+  const feedback = document.getElementById('voice-feedback');
+
+  const prompt = `Sei un assistente per la gestione di un congelatore. Oggi è il ${today}.
+Analizza questa frase dell'utente: "${text}".
+Estrai tutti i prodotti alimentari citati, stima la data di scadenza sicura di conservazione in freezer (-18°C) a partire da oggi (es. macinato/salsicce/piatti pronti 3 mesi, pollo/maiale/pesce magro 6 mesi, manzo/verdure/frutta 10 mesi, pane 3 mesi, formaggi 2 mesi).
+Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, seguendo esattamente questa struttura:
+[{"name": "Nome prodotto", "quantity": "Quantità", "category": "categoria", "expiry_date": "YYYY-MM-DD"}]`;
+
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${gemKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json" }
+      })
+    });
+
+    const data = await response.json();
+    incrementUsage();
+
+    const jsonText = data.candidates[0].content.parts[0].text;
+    const items = JSON.parse(jsonText);
+
+    if (items.length > 0 && supabaseClient) {
+      const { error } = await supabaseClient.from('freezer_items').insert(items);
+      if (error) throw error;
+      feedback.textContent = `Aggiunti ${items.length} prodotti!`;
+      loadItems();
+    } else {
+      feedback.textContent = "Nessun prodotto riconosciuto nella frase.";
+    }
+  } catch (err) {
+    console.error(err);
+    feedback.textContent = "Errore durante l'elaborazione AI. Usa l'inserimento manuale.";
+  }
+}
+
+// Inserimento Manuale
+async function addManualItem(e) {
+  e.preventDefault();
+  if (!supabaseClient) return alert("Configura prima Supabase nelle impostazioni.");
+
+  const name = document.getElementById('item-name').value.trim();
+  const quantity = document.getElementById('item-qty').value.trim();
+  const expiry_date = document.getElementById('item-expiry').value;
+
+  const { error } = await supabaseClient
+    .from('freezer_items')
+    .insert([{ name, quantity, category: 'manuale', expiry_date }]);
+
+  if (error) {
+    alert("Errore salvataggio: " + error.message);
+  } else {
+    document.getElementById('manual-form').reset();
+    loadItems();
+  }
+}
+
+// Caricamento e Ordinamento Prodotti
+function toggleSortOrder() {
+  sortAscending = !sortAscending;
+  document.getElementById('sort-btn').textContent = sortAscending ? "Ordine: Crescente ↑" : "Ordine: Decrescente ↓";
+  loadItems();
+}
+
+async function loadItems() {
+  if (!supabaseClient) return;
+
+  const { data, error } = await supabaseClient
+    .from('freezer_items')
+    .select('*')
+    .order('expiry_date', { ascending: sortAscending });
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  document.getElementById('items-count').textContent = `${data.length} prodotti nel freezer`;
+  const list = document.getElementById('items-list');
+  list.innerHTML = '';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  data.forEach(item => {
+    const expDate = new Date(item.expiry_date + 'T00:00:00');
+    const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
+    const isExpiringSoon = diffDays < 10;
+
+    const div = document.createElement('div');
+    div.className = `item ${isExpiringSoon ? 'expiring-soon' : ''}`;
+
+    const formattedDate = expDate.toLocaleDateString('it-IT');
+    const statusText = diffDays < 0 
+      ? `Scaduto da ${Math.abs(diffDays)} gg` 
+      : `Scade tra ${diffDays} gg`;
+
+    div.innerHTML = `
+      <div class="item-info">
+        <h3>${item.name}</h3>
+        <div class="item-meta">${item.quantity} • Scad: ${formattedDate} (${statusText})</div>
+      </div>
+      <button class="btn-del" onclick="deleteItem('${item.id}')" title="Rimuovi">🗑️</button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+// Eliminazione Prodotto
+async function deleteItem(id) {
+  if (!confirm("Rimuovere questo prodotto dal freezer?")) return;
+  const { error } = await supabaseClient.from('freezer_items').delete().eq('id', id);
+  if (!error) loadItems();
+}
