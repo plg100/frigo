@@ -8,6 +8,7 @@ let currentSort = 'expiry_asc'; // Default: crescente per scadenza (giorni più 
 let wakeLock = null;
 let currentItemsMap = {};
 let activeTakeItem = null;
+let activeDetailItem = null;
 
 // Durata in mesi per il calcolo automatico della scadenza manuale
 const CATEGORY_MONTHS = {
@@ -22,6 +23,31 @@ const CATEGORY_MONTHS = {
   formaggi: 2,
   altro: 6
 };
+
+const CATEGORY_LABELS = {
+  carne_macinata: 'Carne macinata / Salsicce',
+  carne_bianca: 'Carne bianca / Pollo / Maiale',
+  carne_rossa: 'Carne rossa / Manzo',
+  pesce_magro: 'Pesce magro',
+  pesce_grasso: 'Pesce grasso',
+  verdura: 'Verdura / Frutta',
+  pane: 'Pane / Prodotti da forno',
+  piatto_pronto: 'Piatti pronti / Sughi / Ragù',
+  formaggi: 'Formaggi / Latticini',
+  altro: 'Altro'
+};
+
+function formatCategoryLabel(category) {
+  if (!category) return 'Non specificata';
+  return CATEGORY_LABELS[category] || String(category).replace(/_/g, ' ');
+}
+
+function formatDateIT(dateStr) {
+  if (!dateStr) return 'Non disponibile';
+  const d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return String(dateStr);
+  return d.toLocaleDateString('it-IT');
+}
 
 // Mantiene lo schermo sempre acceso (Screen Wake Lock API)
 async function requestWakeLock() {
@@ -69,7 +95,6 @@ function updateAutoExpiry() {
   const month = parts[1] - 1; // 0-11
   const day = parts[2];
 
-  // Calcolo sicuro che evita slittamenti sui mesi da 28/30 giorni
   const target = new Date(year, month + monthsToAdd, 1);
   const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
   target.setDate(Math.min(day, maxDay));
@@ -92,6 +117,51 @@ function parseQuantity(qtyStr) {
 
 function formatNumber(num) {
   return Number(num.toFixed(2)).toString().replace('.', ',');
+}
+
+// Modal Dettaglio Prodotto
+function openDetailModal(id) {
+  const item = currentItemsMap[id];
+  if (!item) return;
+  activeDetailItem = item;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expDate = new Date(item.expiry_date + 'T00:00:00');
+  const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
+  const isExpiringSoon = diffDays < 10;
+
+  const statusText = diffDays < 0
+    ? `Scaduto da ${Math.abs(diffDays)} gg`
+    : `Scade tra ${diffDays} gg`;
+
+  document.getElementById('detail-name').textContent = item.name || '-';
+  document.getElementById('detail-qty').textContent = item.quantity || '-';
+  document.getElementById('detail-category').textContent = formatCategoryLabel(item.category);
+  document.getElementById('detail-added').textContent = formatDateIT(item.added_date);
+  document.getElementById('detail-expiry').textContent = formatDateIT(item.expiry_date);
+
+  const daysEl = document.getElementById('detail-days');
+  daysEl.textContent = statusText;
+  daysEl.className = `detail-value ${isExpiringSoon ? 'expiring-soon' : ''}`;
+
+  document.getElementById('detail-modal').classList.remove('hidden');
+}
+
+function closeDetailModal() {
+  activeDetailItem = null;
+  document.getElementById('detail-modal').classList.add('hidden');
+}
+
+async function deleteFromDetail() {
+  if (!activeDetailItem || !supabaseClient) return;
+  const id = activeDetailItem.id;
+  if (!confirm("Rimuovere questo prodotto dal freezer?")) return;
+  const { error } = await supabaseClient.from('freezer_items').delete().eq('id', id);
+  if (!error) {
+    closeDetailModal();
+    loadItems();
+  }
 }
 
 // Gestione Modal Prelievo
@@ -383,7 +453,8 @@ Rispondi SOLO con un array JSON valido, senza markdown e senza altro testo, segu
     const items = JSON.parse(cleanJson);
 
     if (Array.isArray(items) && items.length > 0 && supabaseClient) {
-      const { error } = await supabaseClient.from('freezer_items').insert(items);
+      const payload = items.map(it => ({ ...it, added_date: it.added_date || today }));
+      const { error } = await supabaseClient.from('freezer_items').insert(payload);
       if (error) throw new Error(`Errore Supabase: ${error.message}`);
       feedback.style.color = '#4ade80';
       feedback.textContent = `Aggiunti ${items.length} prodotti!`;
@@ -480,28 +551,20 @@ async function loadItems() {
     const div = document.createElement('div');
     div.className = `item ${isExpiringSoon ? 'expiring-soon' : ''}`;
 
-    const formattedDate = expDate.toLocaleDateString('it-IT');
-    const statusText = diffDays < 0 
-      ? `Scaduto da ${Math.abs(diffDays)} gg` 
+    const statusText = diffDays < 0
+      ? `Scaduto da ${Math.abs(diffDays)} gg`
       : `Scade tra ${diffDays} gg`;
 
     div.innerHTML = `
       <div class="item-info">
         <h3>${item.name}</h3>
-        <div class="item-meta">${item.quantity} • Scad: ${formattedDate} (${statusText})</div>
+        <div class="item-meta">${item.quantity} • ${statusText}</div>
       </div>
       <div class="item-actions">
         <button class="btn-take" onclick="openTakeModal('${item.id}')" title="Preleva">📤</button>
-        <button class="btn-del" onclick="deleteItem('${item.id}')" title="Rimuovi">🗑️</button>
+        <button class="btn-detail" onclick="openDetailModal('${item.id}')" title="Dettagli">ℹ️</button>
       </div>
     `;
     list.appendChild(div);
   });
-}
-
-// Eliminazione Prodotto
-async function deleteItem(id) {
-  if (!confirm("Rimuovere questo prodotto dal freezer?")) return;
-  const { error } = await supabaseClient.from('freezer_items').delete().eq('id', id);
-  if (!error) loadItems();
 }

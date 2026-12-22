@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Freezer Tracker</title>
+  <title>Caterina's Freezer</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0284c7">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -32,14 +32,14 @@
     .item-info { flex: 1; min-width: 0; }
     .item-info h3 { margin: 0 0 4px 0; font-size: 1.05rem; word-break: break-word; }
     .item-meta { font-size: 0.85rem; opacity: 0.85; }
-    .item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .item-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .btn-take { background: #f59e0b; color: #0f172a; font-size: 1rem; padding: 6px 10px; border-radius: 8px; }
-    .btn-del { background: transparent; color: #ef4444; font-size: 1.15rem; padding: 6px; }
+    .btn-detail { background: #334155; color: var(--text); font-size: 0.95rem; padding: 6px 10px; border-radius: 8px; }
     .hidden { display: none; }
     .list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
     .wake-badge { font-size: 0.72rem; color: #4ade80; margin-left: 8px; }
 
-    /* Modal Prelievo */
+    /* Modal Prelievo & Dettaglio */
     .modal-overlay {
       position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75);
       display: flex; align-items: center; justify-content: center;
@@ -48,7 +48,7 @@
     .modal-overlay.hidden { display: none; }
     .modal-box {
       background: var(--card); border: 1px solid #334155; border-radius: 14px;
-      padding: 20px; width: 100%; max-width: 380px;
+      padding: 20px; width: 100%; max-width: 390px;
     }
     .modal-box h3 { margin: 0 0 6px 0; font-size: 1.15rem; }
     .modal-sub { font-size: 0.88rem; color: var(--muted); margin: 0 0 14px 0; }
@@ -63,13 +63,18 @@
     .confirm-box p { margin: 0 0 12px 0; font-size: 0.95rem; color: #fca5a5; font-weight: 600; }
     .confirm-row { display: flex; gap: 8px; }
     .confirm-row button { flex: 1; }
+    .detail-list { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 16px 0; }
+    .detail-row { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid #334155; font-size: 0.92rem; }
+    .detail-label { color: var(--muted); }
+    .detail-value { font-weight: 600; text-align: right; }
+    .detail-value.expiring-soon { color: #fca5a5; }
   </style>
 </head>
 <body>
 
   <header>
     <div>
-      <h1>❄️ Il mio Freezer <span id="wake-status" class="wake-badge"></span></h1>
+      <h1>❄️ Caterina's Freezer <span id="wake-status" class="wake-badge"></span></h1>
     </div>
     <button class="btn-icon" onclick="toggleSettings()">⚙️</button>
   </header>
@@ -185,6 +190,43 @@
     </div>
   </div>
 
-  <script src="app.js?v=8"></script>
+  <!-- MODAL DETTAGLIO PRODOTTO -->
+  <div id="detail-modal" class="modal-overlay hidden" onclick="if (event.target === this) closeDetailModal()">
+    <div class="modal-box">
+      <h3>📋 Dettaglio prodotto</h3>
+      <div class="detail-list">
+        <div class="detail-row">
+          <span class="detail-label">Nome</span>
+          <span class="detail-value" id="detail-name">-</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Quantità</span>
+          <span class="detail-value" id="detail-qty">-</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Categoria</span>
+          <span class="detail-value" id="detail-category">-</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Data inserimento</span>
+          <span class="detail-value" id="detail-added">-</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Data scadenza</span>
+          <span class="detail-value" id="detail-expiry">-</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">Giorni scadenza</span>
+          <span class="detail-value" id="detail-days">-</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-danger" onclick="deleteFromDetail()">🗑️ Elimina prodotto</button>
+        <button class="btn-cancel" onclick="closeDetailModal()">Chiudi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=9"></script>
 </body>
 </html>
