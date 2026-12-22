@@ -48,7 +48,7 @@
     .modal-overlay.hidden { display: none; }
     .modal-box {
       background: var(--card); border: 1px solid #334155; border-radius: 14px;
-      padding: 20px; width: 100%; max-width: 390px;
+      padding: 20px; width: 100%; max-width: 390px; max-height: 92vh; overflow-y: auto;
     }
     .modal-box h3 { margin: 0 0 6px 0; font-size: 1.15rem; }
     .modal-sub { font-size: 0.88rem; color: var(--muted); margin: 0 0 14px 0; }
@@ -68,6 +68,12 @@
     .detail-label { color: var(--muted); }
     .detail-value { font-weight: 600; text-align: right; }
     .detail-value.expiring-soon { color: #fca5a5; }
+    .readonly-calc {
+      background: #0f172a; border: 1px dashed #334155; border-radius: 10px;
+      padding: 10px 12px; margin: 4px 0 12px 0;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .readonly-calc-row { display: flex; justify-content: space-between; font-size: 0.88rem; }
   </style>
 </head>
 <body>
@@ -190,43 +196,94 @@
     </div>
   </div>
 
-  <!-- MODAL DETTAGLIO PRODOTTO -->
+  <!-- MODAL DETTAGLIO E MODIFICA PRODOTTO -->
   <div id="detail-modal" class="modal-overlay hidden" onclick="if (event.target === this) closeDetailModal()">
     <div class="modal-box">
-      <h3>📋 Dettaglio prodotto</h3>
-      <div class="detail-list">
-        <div class="detail-row">
-          <span class="detail-label">Nome</span>
-          <span class="detail-value" id="detail-name">-</span>
+      <!-- VISTA DETTAGLIO -->
+      <div id="detail-view-mode">
+        <h3>📋 Dettaglio prodotto</h3>
+        <div class="detail-list">
+          <div class="detail-row">
+            <span class="detail-label">Nome</span>
+            <span class="detail-value" id="detail-name">-</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Quantità</span>
+            <span class="detail-value" id="detail-qty">-</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Categoria</span>
+            <span class="detail-value" id="detail-category">-</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Data inserimento</span>
+            <span class="detail-value" id="detail-added">-</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Data scadenza</span>
+            <span class="detail-value" id="detail-expiry">-</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Giorni scadenza</span>
+            <span class="detail-value" id="detail-days">-</span>
+          </div>
         </div>
-        <div class="detail-row">
-          <span class="detail-label">Quantità</span>
-          <span class="detail-value" id="detail-qty">-</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-label">Categoria</span>
-          <span class="detail-value" id="detail-category">-</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-label">Data inserimento</span>
-          <span class="detail-value" id="detail-added">-</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-label">Data scadenza</span>
-          <span class="detail-value" id="detail-expiry">-</span>
-        </div>
-        <div class="detail-row">
-          <span class="detail-label">Giorni scadenza</span>
-          <span class="detail-value" id="detail-days">-</span>
+        <div class="modal-actions">
+          <button class="btn-warning" onclick="openEditMode()">✏️ Modifica prodotto</button>
+          <button class="btn-danger" onclick="deleteFromDetail()">🗑️ Elimina prodotto</button>
+          <button class="btn-cancel" onclick="closeDetailModal()">Chiudi</button>
         </div>
       </div>
-      <div class="modal-actions">
-        <button class="btn-danger" onclick="deleteFromDetail()">🗑️ Elimina prodotto</button>
-        <button class="btn-cancel" onclick="closeDetailModal()">Chiudi</button>
-      </div>
+
+      <!-- VISTA MODIFICA -->
+      <form id="detail-edit-mode" class="hidden" onsubmit="saveProductEdit(event)">
+        <h3>✏️ Modifica prodotto</h3>
+        <p class="modal-sub">Data e giorni di scadenza si ricalcolano in automatico.</p>
+
+        <label for="edit-name">Nome</label>
+        <input type="text" id="edit-name" required>
+
+        <label for="edit-qty">Quantità</label>
+        <input type="text" id="edit-qty" required>
+
+        <label for="edit-category">Categoria</label>
+        <select id="edit-category" onchange="updateEditAutoExpiry()">
+          <option value="carne_macinata">Carne macinata / Salsicce (3 mesi)</option>
+          <option value="carne_bianca">Carne bianca / Pollo / Maiale (6 mesi)</option>
+          <option value="carne_rossa">Carne rossa / Manzo (10 mesi)</option>
+          <option value="pesce_magro">Pesce magro (6 mesi)</option>
+          <option value="pesce_grasso">Pesce grasso (3 mesi)</option>
+          <option value="verdura">Verdura / Frutta (10 mesi)</option>
+          <option value="pane">Pane / Prodotti da forno (3 mesi)</option>
+          <option value="piatto_pronto">Piatti pronti / Sughi / Ragù (3 mesi)</option>
+          <option value="formaggi">Formaggi / Latticini (2 mesi)</option>
+          <option value="altro">Altro (6 mesi)</option>
+        </select>
+
+        <label for="edit-added">Data inserimento</label>
+        <input type="date" id="edit-added" required onchange="updateEditAutoExpiry()">
+
+        <div class="readonly-calc">
+          <div class="readonly-calc-row">
+            <span class="detail-label">Data scadenza (auto)</span>
+            <span class="detail-value" id="edit-calc-expiry">-</span>
+          </div>
+          <div class="readonly-calc-row">
+            <span class="detail-label">Giorni scadenza (auto)</span>
+            <span class="detail-value" id="edit-calc-days">-</span>
+          </div>
+        </div>
+
+        <div id="edit-error" style="color:#f87171; font-size:0.82rem; margin-bottom:8px;"></div>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary">💾 Salva modifiche</button>
+          <button type="button" class="btn-cancel" onclick="cancelEditMode()">Annulla</button>
+        </div>
+      </form>
     </div>
   </div>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

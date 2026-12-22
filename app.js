@@ -9,8 +9,9 @@ let wakeLock = null;
 let currentItemsMap = {};
 let activeTakeItem = null;
 let activeDetailItem = null;
+let editComputedExpiryISO = '';
 
-// Durata in mesi per il calcolo automatico della scadenza manuale
+// Durata in mesi per il calcolo automatico della scadenza
 const CATEGORY_MONTHS = {
   carne_macinata: 3,
   carne_bianca: 6,
@@ -47,6 +48,36 @@ function formatDateIT(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   if (isNaN(d.getTime())) return String(dateStr);
   return d.toLocaleDateString('it-IT');
+}
+
+function computeExpiryISO(addedDateStr, category) {
+  const baseDateStr = addedDateStr || new Date().toISOString().split('T')[0];
+  const monthsToAdd = CATEGORY_MONTHS[category] || 6;
+  const parts = baseDateStr.split('-').map(Number);
+  const year = parts[0];
+  const month = parts[1] - 1; // 0-11
+  const day = parts[2];
+
+  const target = new Date(year, month + monthsToAdd, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(day, maxDay));
+
+  const yyyy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function computeExpiryDaysInfo(expiryISO) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expDate = new Date(expiryISO + 'T00:00:00');
+  const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
+  const isExpiringSoon = diffDays < 10;
+  const statusText = diffDays < 0
+    ? `Scaduto da ${Math.abs(diffDays)} gg`
+    : `Scade tra ${diffDays} gg`;
+  return { diffDays, isExpiringSoon, statusText };
 }
 
 // Mantiene lo schermo sempre acceso (Screen Wake Lock API)
@@ -89,20 +120,7 @@ function updateAutoExpiry() {
     addedInput.value = new Date().toISOString().split('T')[0];
   }
 
-  const monthsToAdd = CATEGORY_MONTHS[categoryInput.value] || 6;
-  const parts = addedInput.value.split('-').map(Number);
-  const year = parts[0];
-  const month = parts[1] - 1; // 0-11
-  const day = parts[2];
-
-  const target = new Date(year, month + monthsToAdd, 1);
-  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(day, maxDay));
-
-  const yyyy = target.getFullYear();
-  const mm = String(target.getMonth() + 1).padStart(2, '0');
-  const dd = String(target.getDate()).padStart(2, '0');
-  expiryInput.value = `${yyyy}-${mm}-${dd}`;
+  expiryInput.value = computeExpiryISO(addedInput.value, categoryInput.value);
 }
 
 // Estrae valore numerico e unità dalla stringa quantità (es. "500g" -> {value: 500, unit: "g"})
@@ -119,21 +137,9 @@ function formatNumber(num) {
   return Number(num.toFixed(2)).toString().replace('.', ',');
 }
 
-// Modal Dettaglio Prodotto
-function openDetailModal(id) {
-  const item = currentItemsMap[id];
-  if (!item) return;
-  activeDetailItem = item;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const expDate = new Date(item.expiry_date + 'T00:00:00');
-  const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
-  const isExpiringSoon = diffDays < 10;
-
-  const statusText = diffDays < 0
-    ? `Scaduto da ${Math.abs(diffDays)} gg`
-    : `Scade tra ${diffDays} gg`;
+// Modal Dettaglio & Modifica Prodotto
+function populateDetailView(item) {
+  const { isExpiringSoon, statusText } = computeExpiryDaysInfo(item.expiry_date);
 
   document.getElementById('detail-name').textContent = item.name || '-';
   document.getElementById('detail-qty').textContent = item.quantity || '-';
@@ -144,13 +150,102 @@ function openDetailModal(id) {
   const daysEl = document.getElementById('detail-days');
   daysEl.textContent = statusText;
   daysEl.className = `detail-value ${isExpiringSoon ? 'expiring-soon' : ''}`;
+}
 
+function openDetailModal(id) {
+  const item = currentItemsMap[id];
+  if (!item) return;
+  activeDetailItem = item;
+
+  populateDetailView(item);
+  document.getElementById('detail-view-mode').classList.remove('hidden');
+  document.getElementById('detail-edit-mode').classList.add('hidden');
+  document.getElementById('edit-error').textContent = '';
   document.getElementById('detail-modal').classList.remove('hidden');
 }
 
 function closeDetailModal() {
   activeDetailItem = null;
+  document.getElementById('detail-view-mode').classList.remove('hidden');
+  document.getElementById('detail-edit-mode').classList.add('hidden');
+  document.getElementById('edit-error').textContent = '';
   document.getElementById('detail-modal').classList.add('hidden');
+}
+
+function openEditMode() {
+  if (!activeDetailItem) return;
+  const item = activeDetailItem;
+
+  document.getElementById('edit-name').value = item.name || '';
+  document.getElementById('edit-qty').value = item.quantity || '';
+
+  const catSelect = document.getElementById('edit-category');
+  const validCats = Array.from(catSelect.options).map(o => o.value);
+  catSelect.value = validCats.includes(item.category) ? item.category : 'altro';
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  document.getElementById('edit-added').value = item.added_date || todayStr;
+  document.getElementById('edit-error').textContent = '';
+
+  updateEditAutoExpiry();
+
+  document.getElementById('detail-view-mode').classList.add('hidden');
+  document.getElementById('detail-edit-mode').classList.remove('hidden');
+}
+
+function cancelEditMode() {
+  document.getElementById('edit-error').textContent = '';
+  document.getElementById('detail-edit-mode').classList.add('hidden');
+  document.getElementById('detail-view-mode').classList.remove('hidden');
+}
+
+function updateEditAutoExpiry() {
+  const addedInput = document.getElementById('edit-added');
+  const catInput = document.getElementById('edit-category');
+  if (!addedInput || !catInput || !addedInput.value) return;
+
+  editComputedExpiryISO = computeExpiryISO(addedInput.value, catInput.value);
+  const { isExpiringSoon, statusText } = computeExpiryDaysInfo(editComputedExpiryISO);
+
+  document.getElementById('edit-calc-expiry').textContent = formatDateIT(editComputedExpiryISO);
+  const daysEl = document.getElementById('edit-calc-days');
+  daysEl.textContent = statusText;
+  daysEl.className = `detail-value ${isExpiringSoon ? 'expiring-soon' : ''}`;
+}
+
+async function saveProductEdit(e) {
+  e.preventDefault();
+  if (!activeDetailItem || !supabaseClient) return;
+
+  const errEl = document.getElementById('edit-error');
+  errEl.textContent = '';
+
+  const name = document.getElementById('edit-name').value.trim();
+  const quantity = document.getElementById('edit-qty').value.trim();
+  const category = document.getElementById('edit-category').value;
+  const added_date = document.getElementById('edit-added').value;
+  const expiry_date = computeExpiryISO(added_date, category);
+
+  if (!name || !quantity || !added_date) {
+    errEl.textContent = 'Compila tutti i campi obbligatori.';
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from('freezer_items')
+    .update({ name, quantity, category, added_date, expiry_date })
+    .eq('id', activeDetailItem.id);
+
+  if (error) {
+    errEl.textContent = `Errore salvataggio: ${error.message}`;
+    return;
+  }
+
+  activeDetailItem = { ...activeDetailItem, name, quantity, category, added_date, expiry_date };
+  currentItemsMap[activeDetailItem.id] = activeDetailItem;
+  populateDetailView(activeDetailItem);
+  cancelEditMode();
+  loadItems();
 }
 
 async function deleteFromDetail() {
@@ -538,22 +633,13 @@ async function loadItems() {
   const list = document.getElementById('items-list');
   list.innerHTML = '';
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   sortedData.forEach(item => {
     currentItemsMap[item.id] = item;
 
-    const expDate = new Date(item.expiry_date + 'T00:00:00');
-    const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
-    const isExpiringSoon = diffDays < 10;
+    const { isExpiringSoon, statusText } = computeExpiryDaysInfo(item.expiry_date);
 
     const div = document.createElement('div');
     div.className = `item ${isExpiringSoon ? 'expiring-soon' : ''}`;
-
-    const statusText = diffDays < 0
-      ? `Scaduto da ${Math.abs(diffDays)} gg`
-      : `Scade tra ${diffDays} gg`;
 
     div.innerHTML = `
       <div class="item-info">
